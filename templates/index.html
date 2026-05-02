@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hangman Game</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="bg"></div>
+
+    <div class="container">
+        <div class="header-card">
+            <h1>Hangman</h1>
+            <p>Pick a category, guess the letters, and reveal the hidden word.</p>
+        </div>
+
+        <div class="game-card">
+            <div class="left-panel">
+                <div class="hangman-box">
+                    <div class="stand"></div>
+                    <div class="rope"></div>
+                    <div class="head" id="head"></div>
+                    <div class="body" id="body"></div>
+                    <div class="arm-left" id="armLeft"></div>
+                    <div class="arm-right" id="armRight"></div>
+                    <div class="leg-left" id="legLeft"></div>
+                    <div class="leg-right" id="legRight"></div>
+                </div>
+            </div>
+
+            <div class="right-panel">
+                <div class="category-banner">
+                    <span>Choose Category</span>
+                </div>
+
+                <select id="category">
+                    {% for category in categories %}
+                    <option value="{{ category }}">{{ category }}</option>
+                    {% endfor %}
+                </select>
+
+                <button class="start-btn" onclick="startGame()">Start Game</button>
+
+                <div class="word-box" id="wordDisplay">Select a category and start</div>
+
+                <div class="stats">
+                    <div>Chances Left: <span id="chances">10</span></div>
+                </div>
+
+                <div class="guess-box">
+                    <input type="text" id="guessInput" maxlength="1" placeholder="A">
+                    <button onclick="makeGuess()">Guess</button>
+                </div>
+
+                <p id="result"></p>
+                <button class="restart-btn" onclick="restartGame()">Restart</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let gameStarted = false;
+
+        async function startGame() {
+            const category = document.getElementById("category").value;
+
+            const response = await fetch("/start", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ category })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                document.getElementById("result").innerText = data.error;
+                return;
+            }
+
+            gameStarted = true;
+            document.getElementById("wordDisplay").innerText = data.display;
+            document.getElementById("chances").innerText = data.chances;
+            document.getElementById("result").innerText = "";
+            resetHangman();
+        }
+
+        async function makeGuess() {
+            if (!gameStarted) {
+                document.getElementById("result").innerText = "Start the game first";
+                return;
+            }
+
+            const input = document.getElementById("guessInput");
+            const guess = input.value.toLowerCase().trim();
+
+            if (!guess || guess.length !== 1 || !/^[a-z]$/.test(guess)) {
+                document.getElementById("result").innerText = "Enter one letter only";
+                return;
+            }
+
+            const response = await fetch("/guess", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({ guess })
+            });
+
+            const data = await response.json();
+
+            if (data.error) {
+                document.getElementById("result").innerText = data.error;
+                return;
+            }
+
+            document.getElementById("wordDisplay").innerText = data.display;
+            document.getElementById("chances").innerText = data.chances;
+            input.value = "";
+
+            updateHangman(data.chances);
+
+            if (data.status === "win") {
+                document.getElementById("result").innerText = "You Win!";
+                gameStarted = false;
+            } else if (data.status === "lose") {
+                document.getElementById("result").innerText = "You Lost! Word was: " + data.word;
+                gameStarted = false;
+            } else {
+                document.getElementById("result").innerText = "Nice guess!";
+            }
+        }
+
+        async function restartGame() {
+            await fetch("/restart", { method: "POST" });
+            gameStarted = false;
+            document.getElementById("wordDisplay").innerText = "Select a category and start";
+            document.getElementById("chances").innerText = "10";
+            document.getElementById("result").innerText = "";
+            document.getElementById("guessInput").value = "";
+            resetHangman();
+        }
+
+        function resetHangman() {
+            ["head","body","armLeft","armRight","legLeft","legRight"].forEach(id => {
+                document.getElementById(id).style.opacity = "0";
+            });
+        }
+
+        function updateHangman(chances) {
+            const parts = ["head","body","armLeft","armRight","legLeft","legRight"];
+            const showCount = 6 - Math.min(chances, 6);
+            resetHangman();
+            for (let i = 0; i < showCount; i++) {
+                document.getElementById(parts[i]).style.opacity = "1";
+            }
+        }
+    </script>
+</body>
+</html>
